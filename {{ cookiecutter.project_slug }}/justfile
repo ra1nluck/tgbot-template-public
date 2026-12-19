@@ -1,0 +1,109 @@
+set windows-shell := ["powershell.exe", "-NoProfile", "-Command"]
+
+# Показать список команд
+@default:
+    just --list --unsorted
+
+# Собрать и запустить все сервисы
+[group('docker')]
+up:
+    docker compose up --build -d
+
+# Остановить все сервисы
+[group('docker')]
+down:
+    docker compose down
+
+# Перезапустить бота (подхватывает изменения кода без пересборки)
+[group('docker')]
+restart:
+    docker compose restart bot
+
+# Логи бота (stdout контейнера)
+[group('docker')]
+logs:
+    docker compose logs -f bot
+
+# Файл логов из тома logs
+[group('docker')]
+logs-file:
+    docker compose exec bot tail -n 200 -f /logs/bot.log
+
+# Выполнить команду в контейнере бота
+[group('docker')]
+exec +cmd:
+    docker compose exec bot {% raw %}{{ cmd }}{% endraw %}
+
+# Создать миграцию по изменениям в database/tables.py
+[group('db')]
+migrate-new desc:
+    docker compose run --rm bot piccolo migrations new database --auto --desc="{% raw %}{{ desc }}{% endraw %}"
+
+# Применить миграции
+[group('db')]
+migrate-up:
+    docker compose run --rm bot piccolo migrations forwards database
+
+# Откатить последнюю миграцию
+[group('db')]
+migrate-down:
+    docker compose run --rm bot piccolo migrations backwards database 1
+
+# Статус миграций
+[group('db')]
+migrate-check:
+    docker compose run --rm bot piccolo migrations check
+
+# Запустить тесты (нужны db и redis, поднимаются автоматически)
+[group('quality')]
+test *args:
+    docker compose run --rm bot uv run --locked pytest {% raw %}{{ args }}{% endraw %}
+
+# Проверить код линтером
+[group('quality')]
+lint:
+    uvx ruff check bot
+
+# Отформатировать код
+[group('quality')]
+format:
+    uvx ruff format bot
+
+# Исправить замечания линтера и отформатировать
+[group('quality')]
+fix:
+    uvx ruff check --fix bot
+    uvx ruff format bot
+
+# Проверка без изменений файлов (как в CI)
+[group('quality')]
+check:
+    uvx ruff check bot
+    uvx ruff format --check bot
+
+# Удалить кэши
+[group('setup')]
+[unix]
+clean:
+    rm -rf bot/.ruff_cache bot/.pytest_cache
+    find bot -type d -name __pycache__ -exec rm -rf {} +
+
+# Удалить кэши
+[group('setup')]
+[windows]
+[script('powershell.exe', '-NoProfile', '-File')]
+clean:
+    $bot = Get-Item -LiteralPath bot -ErrorAction Stop
+    $cachePaths = @('bot/.ruff_cache', 'bot/.pytest_cache')
+    $cachePaths += @(Get-ChildItem -LiteralPath $bot.FullName -Directory -Force -Recurse -Filter __pycache__ | ForEach-Object FullName)
+    foreach ($cache in Get-Item -LiteralPath $cachePaths -Force -ErrorAction SilentlyContinue) {
+        $parent = $cache
+        while ($parent -and $parent.FullName.StartsWith($bot.FullName, [StringComparison]::OrdinalIgnoreCase)) {
+            if ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint) { break }
+            if ($parent.FullName -eq $bot.FullName) {
+                Remove-Item -LiteralPath $cache.FullName -Recurse -Force -ErrorAction Stop
+                break
+            }
+            $parent = $parent.Parent
+        }
+    }

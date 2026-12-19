@@ -1,0 +1,52 @@
+name: template
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  generate-and-test:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_DIR: /tmp/out/telegram_bot
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - uses: extractions/setup-just@v3
+
+      - name: Generate project
+        run: uvx cookiecutter . --no-input -o /tmp/out
+
+      - name: Prepare .env
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          cp .env.example .env
+          echo "APP_UID=$(id -u)" >> .env
+          echo "APP_GID=$(id -g)" >> .env
+
+      - name: Lint
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: just check
+
+      - name: Lockfile is up to date
+        working-directory: ${{ env.PROJECT_DIR }}/bot
+        run: uv lock --check
+
+      - name: Build
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: docker compose build
+
+      - name: Migrations
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: just migrate-up
+
+      - name: Tests
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: just test -v
+
+      - name: Cleanup
+        if: always()
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: docker compose down -v

@@ -1,0 +1,58 @@
+[project]
+name = "bot"
+version = "0.1.0"
+description = "{{ cookiecutter.description }}"
+requires-python = ">=3.13"
+dependencies = [
+    "aiogram>=3.31.0",
+    "loguru",
+    "piccolo[postgres]",
+    "redis",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio>=1.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-p no:cacheprovider"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 120
+indent-width = 4
+cache-dir = ".ruff_cache"
+respect-gitignore = true
+src = ["."]
+output-format = "full"
+preview = false
+
+[tool.ruff.format]
+indent-style = "space"
+line-ending = "lf"
+quote-style = "double"
+docstring-code-format = false
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]
+extend-select = ["Q"]
+fixable = ["ALL"]
+preview = false
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["E402"]
+
+[tool.ruff.lint.isort]
+order-by-type = true
+lines-after-imports = 2
+lines-between-types = 1

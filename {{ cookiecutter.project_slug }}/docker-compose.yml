@@ -1,0 +1,58 @@
+services:
+  bot:
+    build:
+      context: ./bot
+      args:
+        UID: ${APP_UID:-1000}
+        GID: ${APP_GID:-1000}
+    restart: unless-stopped
+    container_name: {{ cookiecutter.project_slug }}_tgbot
+    env_file:
+      - .env
+    environment:
+      DATABASE_HOST: db
+      DATABASE_PORT: 5432
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      # код с хоста: изменения применяются через `just restart` без пересборки
+      - ./bot:/app
+      - logs:/logs
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  db:
+    image: postgres:18.4-trixie
+    restart: unless-stopped
+    container_name: {{ cookiecutter.project_slug }}_postgres
+    environment:
+      POSTGRES_USER: ${DATABASE_USER}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
+      POSTGRES_DB: ${DATABASE_NAME}
+    volumes:
+      - ./data/postgresql:/var/lib/postgresql
+    ports:
+      - "${DATABASE_EXTERNAL_PORT:-5441}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DATABASE_USER} -d ${DATABASE_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8.8.0-trixie
+    restart: unless-stopped
+    container_name: {{ cookiecutter.project_slug }}_redis
+    command: redis-server --save 20 1 --loglevel warning
+    volumes:
+      - ./data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  logs:
